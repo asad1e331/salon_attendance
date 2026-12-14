@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../providers/attendance_provider.dart';
 import '../widgets/attendance_state_view.dart';
+import '../widgets/check_in_time.dart';
 import '../widgets/empty_message.dart';
-import '../widgets/time_format.dart';
 import 'staff_screen.dart';
 
 class TodayScreen extends StatelessWidget {
@@ -25,9 +25,10 @@ class TodayScreen extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final record = records[index];
                   return ListTile(
-                    leading: const Icon(Icons.check_circle),
+                    leading: Icon(
+                        record.pending ? Icons.schedule : Icons.check_circle),
                     title: Text(record.staffName),
-                    trailing: Text(formatTime(record.checkedInAt)),
+                    trailing: CheckInTime(record: record),
                   );
                 },
               ),

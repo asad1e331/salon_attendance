@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/staff.dart';
 import '../providers/attendance_provider.dart';
-import 'time_format.dart';
+import 'check_in_time.dart';
 
 class StaffTile extends StatelessWidget {
   const StaffTile({super.key, required this.staff});
@@ -16,20 +16,12 @@ class StaffTile extends StatelessWidget {
     final record = provider.recordFor(staff.id);
     final error = provider.checkInError(staff.id);
 
-    final Widget trailing;
-    if (record != null) {
-      trailing = Text('In at ${formatTime(record.checkedInAt)}');
-    } else if (provider.isCheckingIn(staff.id)) {
-      trailing = const SizedBox.square(
-        dimension: 24,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    } else {
-      trailing = FilledButton(
-        onPressed: () => provider.checkIn(staff.id),
-        child: Text(error == null ? 'Check in' : 'Retry'),
-      );
-    }
+    final Widget trailing = record != null
+        ? CheckInTime(record: record)
+        : FilledButton(
+            onPressed: () => provider.checkIn(staff.id),
+            child: const Text('Check in'),
+          );
 
     return ListTile(
       title: Text(staff.name),

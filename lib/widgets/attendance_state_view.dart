@@ -5,7 +5,11 @@ import '../providers/attendance_provider.dart';
 import 'error_card.dart';
 import 'time_format.dart';
 
-/// Shared loading / error / stale-data handling for both screens.
+String _savedAt(DateTime? time) => time == null
+    ? 'Check-ins are saved on this phone.'
+    : 'Showing saved data from ${time.day}/${time.month} ${formatTime(time)}.';
+
+/// Loading, error and saved-data handling for both screens.
 class AttendanceStateView extends StatelessWidget {
   const AttendanceStateView({super.key, required this.child});
 
@@ -28,8 +32,8 @@ class AttendanceStateView extends StatelessWidget {
         if (provider.isLoading) const LinearProgressIndicator(),
         if (provider.error != null)
           MaterialBanner(
-            content: Text('${provider.error} Showing data from '
-                '${formatTime(provider.lastUpdated!)}.'),
+            content: Text('${provider.error} '
+                '${_savedAt(provider.lastUpdated)}'),
             actions: [
               TextButton(
                 onPressed: provider.refresh,
