@@ -32,12 +32,13 @@ class ApiClient {
         .toList());
   }
 
-  /// Safe to repeat: the server keeps one record per staff member per day.
-  Future<AttendanceRecord> checkIn(String staffId) async {
+  /// Safe to repeat: the server recognises the record's id and will not
+  /// create it twice.
+  Future<AttendanceRecord> checkIn(AttendanceRecord record) async {
     final body = await _send(() => _client.post(
           _uri('/attendance'),
           headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'staffId': staffId}),
+          body: jsonEncode(record.toJson()),
         ));
     return _parse(() =>
         AttendanceRecord.fromJson(jsonDecode(body) as Map<String, dynamic>));

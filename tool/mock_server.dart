@@ -1,6 +1,9 @@
 // Mock API. Run:  dart run tool/mock_server.dart          (normal)
 //                 dart run tool/mock_server.dart --slow   (5 s delay)
-// Data is kept in memory, so restarting the server clears today's check-ins.
+//                 dart run tool/mock_server.dart --reset       (clear data)
+//                 dart run tool/mock_server.dart --drop-reply  (saves the first
+//                   attempt of each check-in but answers with an error)
+// Check-ins are kept in a temp file, so they survive a server restart.
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +15,9 @@ const staff = [
 ];
 
 final attendance = <Map<String, String>>[];
+final dataFile = File('${Directory.systemTemp.path}/salon_mock_data.json');
+final dropped = <String>{};
+var dropReply = false;
 
 bool isToday(String iso) {
   final date = DateTime.parse(iso).toLocal();
@@ -23,6 +29,13 @@ bool isToday(String iso) {
 
 Future<void> main(List<String> args) async {
   final delay = Duration(seconds: args.contains('--slow') ? 5 : 0);
+  dropReply = args.contains('--drop-reply');
+  if (args.contains('--reset') && dataFile.existsSync()) dataFile.deleteSync();
+  if (dataFile.existsSync()) {
+    for (final item in jsonDecode(dataFile.readAsStringSync()) as List) {
+      attendance.add(Map<String, String>.from(item as Map));
+    }
+  }
   final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
   stdout.writeln('Mock API on http://localhost:8080');
   await for (final request in server) {
@@ -49,24 +62,42 @@ Future<void> handle(HttpRequest request, Duration delay) async {
       body = attendance.where((r) => isToday(r['checkedInAt']!)).toList();
     } else if (route == 'POST /attendance') {
       final input = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
-      final matches = staff.where((s) => s['id'] == input['staffId']);
-      if (matches.isEmpty) {
+      final id = input['id'] as String;
+      final checkedInAt = input['checkedInAt'] as String;
+      final person = staff.where((s) => s['id'] == input['staffId']);
+      if (person.isEmpty) {
         response.statusCode = HttpStatus.notFound;
         return;
       }
-      final person = matches.first;
-      body = attendance.firstWhere(
-        (r) => r['staffId'] == person['id'] && isToday(r['checkedInAt']!),
-        orElse: () {
-          final record = {
-            'staffId': person['id']!,
-            'staffName': person['name']!,
-            'checkedInAt': DateTime.now().toUtc().toIso8601String(),
-          };
-          attendance.add(record);
-          return record;
-        },
-      );
+      final day = DateTime.parse(checkedInAt).toLocal();
+      // Same id (a retry) or same person on the same day: return what we have.
+      final existing = attendance.where((r) {
+        final at = DateTime.parse(r['checkedInAt']!).toLocal();
+        return r['id'] == id ||
+            (r['staffId'] == input['staffId'] &&
+                at.year == day.year &&
+                at.month == day.month &&
+                at.day == day.day);
+      });
+      if (existing.isNotEmpty) {
+        stdout.writeln('Already have check-in for ${person.first['name']}');
+        body = existing.first;
+      } else {
+        final record = {
+          'id': id,
+          'staffId': person.first['id']!,
+          'staffName': person.first['name']!,
+          'checkedInAt': checkedInAt,
+        };
+        attendance.add(record);
+        dataFile.writeAsStringSync(jsonEncode(attendance));
+        stdout.writeln('Saved check-in for ${record['staffName']}');
+        body = record;
+      }
+      if (dropReply && dropped.add(id)) {
+        response.statusCode = HttpStatus.internalServerError;
+        return;
+      }
     } else {
       response.statusCode = HttpStatus.notFound;
       return;

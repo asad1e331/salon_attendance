@@ -7,6 +7,8 @@ class Staff {
         role: json['role'] as String,
       );
 
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'role': role};
+
   final String id;
   final String name;
   final String role;
