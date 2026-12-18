@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'api/api_client.dart';
 import 'providers/attendance_provider.dart';
+import 'providers/leave_provider.dart';
 import 'screens/today_screen.dart';
 import 'storage/hive_local_store.dart';
 import 'storage/local_store.dart';
@@ -46,9 +47,15 @@ class SalonApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) =>
-          AttendanceProvider(api, store, onlineChanges: onlineChanges)..load(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) =>
+              AttendanceProvider(api, store, onlineChanges: onlineChanges)
+                ..load(),
+        ),
+        ChangeNotifierProvider(create: (_) => LeaveProvider(api)..load()),
+      ],
       child: MaterialApp(
         title: 'Salon Attendance',
         theme: ThemeData(colorSchemeSeed: Colors.teal),

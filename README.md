@@ -1,6 +1,6 @@
 # Salon Attendance
 
-Flutter app for salon staff check-in: today's attendance, staff list and a check-in button.
+Flutter app for salon staff check-in: today's attendance, staff list, a check-in button, and leave requests that a manager can approve or reject.
 
 ## Run
 
@@ -21,11 +21,12 @@ Tests: `flutter test`
 | Folder | Purpose |
 | --- | --- |
 | `lib/api` | `ApiClient` (http) and typed errors |
-| `lib/models` | `Staff`, `AttendanceRecord` |
-| `lib/providers` | `AttendanceProvider`: fetching, syncing and state |
+| `lib/models` | `Staff`, `AttendanceRecord`, `LeaveRequest` |
+| `lib/providers` | `AttendanceProvider` (fetching, syncing) and `LeaveProvider` (leave list and decisions) |
 | `lib/storage` | Local store (Hive) for pending check-ins and cache |
 | `lib/screens`, `lib/widgets` | UI that reads from the provider |
 | `tool` | Mock API server |
+| `docs/adr` | Architecture decisions |
 
 ## How offline check-in works
 
@@ -48,6 +49,31 @@ Every retry sends the same id, and the server also keeps only one record per per
 
 **Result:** _not run yet (write what happened and the date)._
 
+## Leave requests
+
+The calendar icon on the home screen opens the leave list. A badge shows how many requests are waiting.
+
+1. The app loads `GET /leave`. Waiting requests are shown first, then decided ones.
+2. The manager taps **Approve** or **Reject** on a waiting request. A spinner replaces the buttons while it is sent (`PATCH /leave/<id>`).
+3. The list changes only after the server confirms. Then a message such as "Ayesha Khan: leave approved." appears and the badge count drops.
+4. If sending fails, the request stays waiting and the message says "Not saved", so the manager can tap again.
+5. If someone else already decided it the other way, the server answers 409. The app reloads the list and says so.
+
+Unlike check-ins, leave decisions are **not** queued offline: a manager decision that only exists on one phone could disagree with what others see, so it needs a connection.
+
+Why Provider and not Riverpod, and what that costs: [ADR 1](docs/adr/0001-provider-vs-riverpod.md).
+
+## Leave test
+
+1. Run `dart run tool/mock_server.dart --reset` (this restores 3 waiting and 1 approved sample request, and clears check-ins), then open the app.
+2. Tap the calendar icon. Expected: 3 waiting requests first, badge shows 3.
+3. Approve one. Expected: message, status changes to Approved, badge shows 2, and the server prints `leave approved`.
+4. Reject another. Expected: the same, with Rejected.
+5. Open http://localhost:8080/leave. Expected: statuses match the app.
+6. Stop the server and tap Approve on the last one. Expected: "Not saved. Cannot reach the server...", and it stays waiting.
+
+**Result:** _not run yet (write what happened and the date)._
+
 ## Screenshots
 
 | Loading | Error | Empty |
@@ -56,4 +82,4 @@ Every retry sends the same id, and the server also keeps only one record per per
 
 ## Not included
 
-Login, check-out, and syncing while the app is closed.
+Login, check-out, and syncing while the app is closed. There is no login, so the app cannot tell a manager from other staff: anyone using this build can approve or reject leave. Leave does not affect check-ins.

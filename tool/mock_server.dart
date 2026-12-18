@@ -3,7 +3,9 @@
 //                 dart run tool/mock_server.dart --reset       (clear data)
 //                 dart run tool/mock_server.dart --drop-reply  (saves the first
 //                   attempt of each check-in but answers with an error)
-// Check-ins are kept in a temp file, so they survive a server restart.
+//                 Leave requests: GET /leave, PATCH /leave/<id> {"status": ...}
+// Check-ins and leave requests are kept in temp files, so they survive a
+// restart. --reset also restores the 4 sample leave requests.
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,8 +18,55 @@ const staff = [
 
 final attendance = <Map<String, String>>[];
 final dataFile = File('${Directory.systemTemp.path}/salon_mock_data.json');
+final leave = <Map<String, String>>[];
+final leaveFile = File('${Directory.systemTemp.path}/salon_mock_leave.json');
 final dropped = <String>{};
 var dropReply = false;
+
+String day(int daysFromNow) {
+  final d = DateTime.now().add(Duration(days: daysFromNow));
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
+}
+
+List<Map<String, String>> seedLeave() => [
+      {
+        'id': 'l1',
+        'staffId': '1',
+        'staffName': 'Ayesha Khan',
+        'startDate': day(3),
+        'endDate': day(5),
+        'reason': 'Family wedding',
+        'status': 'pending',
+      },
+      {
+        'id': 'l2',
+        'staffId': '2',
+        'staffName': 'Bilal Ahmed',
+        'startDate': day(7),
+        'endDate': day(7),
+        'reason': 'Dentist appointment',
+        'status': 'pending',
+      },
+      {
+        'id': 'l3',
+        'staffId': '3',
+        'staffName': 'Sara Malik',
+        'startDate': day(10),
+        'endDate': day(14),
+        'reason': 'Annual leave',
+        'status': 'pending',
+      },
+      {
+        'id': 'l4',
+        'staffId': '4',
+        'staffName': 'Usman Ali',
+        'startDate': day(-6),
+        'endDate': day(-5),
+        'reason': 'Sick leave',
+        'status': 'approved',
+      },
+    ];
 
 bool isToday(String iso) {
   final date = DateTime.parse(iso).toLocal();
@@ -30,11 +79,22 @@ bool isToday(String iso) {
 Future<void> main(List<String> args) async {
   final delay = Duration(seconds: args.contains('--slow') ? 5 : 0);
   dropReply = args.contains('--drop-reply');
-  if (args.contains('--reset') && dataFile.existsSync()) dataFile.deleteSync();
+  if (args.contains('--reset')) {
+    if (dataFile.existsSync()) dataFile.deleteSync();
+    if (leaveFile.existsSync()) leaveFile.deleteSync();
+  }
   if (dataFile.existsSync()) {
     for (final item in jsonDecode(dataFile.readAsStringSync()) as List) {
       attendance.add(Map<String, String>.from(item as Map));
     }
+  }
+  if (leaveFile.existsSync()) {
+    for (final item in jsonDecode(leaveFile.readAsStringSync()) as List) {
+      leave.add(Map<String, String>.from(item as Map));
+    }
+  } else {
+    leave.addAll(seedLeave());
+    leaveFile.writeAsStringSync(jsonEncode(leave));
   }
   final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
   stdout.writeln('Mock API on http://localhost:8080');
@@ -47,7 +107,8 @@ Future<void> handle(HttpRequest request, Duration delay) async {
   final response = request.response;
   response.headers
     ..add('Access-Control-Allow-Origin', '*')
-    ..add('Access-Control-Allow-Headers', 'Content-Type');
+    ..add('Access-Control-Allow-Headers', 'Content-Type')
+    ..add('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
   try {
     if (request.method == 'OPTIONS') {
       response.statusCode = HttpStatus.noContent;
@@ -98,6 +159,34 @@ Future<void> handle(HttpRequest request, Duration delay) async {
         response.statusCode = HttpStatus.internalServerError;
         return;
       }
+    } else if (route == 'GET /leave') {
+      body = leave;
+    } else if (request.method == 'PATCH' &&
+        request.uri.pathSegments.length == 2 &&
+        request.uri.pathSegments.first == 'leave') {
+      final id = request.uri.pathSegments[1];
+      final input = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      final status = input['status'];
+      final matches = leave.where((r) => r['id'] == id);
+      if (matches.isEmpty) {
+        response.statusCode = HttpStatus.notFound;
+        return;
+      }
+      if (status != 'approved' && status != 'rejected') {
+        response.statusCode = HttpStatus.badRequest;
+        return;
+      }
+      final item = matches.first;
+      if (item['status'] == 'pending') {
+        item['status'] = status as String;
+        leaveFile.writeAsStringSync(jsonEncode(leave));
+        stdout.writeln('${item['staffName']}: leave $status');
+      } else if (item['status'] != status) {
+        stdout.writeln('${item['staffName']}: already ${item['status']}');
+        response.statusCode = HttpStatus.conflict;
+        return;
+      }
+      body = item;
     } else {
       response.statusCode = HttpStatus.notFound;
       return;

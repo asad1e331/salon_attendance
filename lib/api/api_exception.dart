@@ -27,3 +27,8 @@ class BadResponseException extends ApiException {
   const BadResponseException()
       : super('The server sent data the app could not read.');
 }
+
+class ConflictException extends ApiException {
+  const ConflictException()
+      : super('Someone else already decided this request.');
+}

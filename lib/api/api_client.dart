@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/attendance_record.dart';
+import '../models/leave_request.dart';
 import '../models/staff.dart';
 import 'api_exception.dart';
 
@@ -44,6 +45,25 @@ class ApiClient {
         AttendanceRecord.fromJson(jsonDecode(body) as Map<String, dynamic>));
   }
 
+  Future<List<LeaveRequest>> fetchLeaveRequests() async {
+    final body = await _send(() => _client.get(_uri('/leave')));
+    return _parse(() => (jsonDecode(body) as List)
+        .map((e) => LeaveRequest.fromJson(e as Map<String, dynamic>))
+        .toList());
+  }
+
+  /// Safe to repeat with the same decision. Throws [ConflictException] if the
+  /// request was already decided the other way.
+  Future<LeaveRequest> decideLeave(String id, LeaveStatus status) async {
+    final body = await _send(() => _client.patch(
+          _uri('/leave/$id'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'status': status.name}),
+        ));
+    return _parse(() =>
+        LeaveRequest.fromJson(jsonDecode(body) as Map<String, dynamic>));
+  }
+
   void close() => _client.close();
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
@@ -57,6 +77,7 @@ class ApiClient {
     } on http.ClientException {
       throw const NetworkException();
     }
+    if (response.statusCode == 409) throw const ConflictException();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ServerException(response.statusCode);
     }
