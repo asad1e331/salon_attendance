@@ -53,6 +53,8 @@ Every retry sends the same id, and the server also keeps only one record per per
 
 The calendar icon on the home screen opens the leave list. A badge shows how many requests are waiting.
 
+**Architecture decision:** [ADR 1: Provider vs Riverpod](docs/adr/0001-provider-vs-riverpod.md) explains why this uses Provider, and what that costs.
+
 1. The app loads `GET /leave`. Waiting requests are shown first, then decided ones.
 2. The manager taps **Approve** or **Reject** on a waiting request. A spinner replaces the buttons while it is sent (`PATCH /leave/<id>`).
 3. The list changes only after the server confirms. Then a message such as "Ayesha Khan: leave approved." appears and the badge count drops.
@@ -60,8 +62,6 @@ The calendar icon on the home screen opens the leave list. A badge shows how man
 5. If someone else already decided it the other way, the server answers 409. The app reloads the list and says so.
 
 Unlike check-ins, leave decisions are **not** queued offline: a manager decision that only exists on one phone could disagree with what others see, so it needs a connection.
-
-Why Provider and not Riverpod, and what that costs: [ADR 1](docs/adr/0001-provider-vs-riverpod.md).
 
 ## Leave test
 
