@@ -74,6 +74,44 @@ Unlike check-ins, leave decisions are **not** queued offline: a manager decision
 
 **Result:** _not run yet (write what happened and the date)._
 
+## Automated tests
+
+```bash
+flutter test
+```
+
+| File | What it checks |
+| --- | --- |
+| `test/helpers/fake_api_client.dart` | `FakeApiClient`: a scripted stand-in for `ApiClient` (no network). Like the real server it keeps one record per id and per person. |
+| `test/attendance_provider_test.dart` | **Provider:** load success, load failure with a readable message, a failed refresh keeps old data. **Sync queue:** offline check-in stays pending and a second tap is ignored; a successful sync sends once (even with two overlapping syncs); a failed sync where the reply was lost retries with the same id and the server still has one record; a server error keeps it pending and recovers; several check-ins are sent in order; the network coming back triggers a send. |
+| `test/state_widgets_test.dart` | **Widgets:** loading spinner, error card with a **Retry** button, Retry asks the server again and shows the list, and with saved data the error is a banner with Retry. |
+| `test/perf/rebuild_count_test.dart` | Counts widget rebuilds (see below). |
+| `test/widget_test.dart`, `test/leave_test.dart` | Earlier tests, using `http`'s `MockClient`. |
+
+## Performance: rebuilds on the attendance screen
+
+**Problem.** `TodayScreen` called `context.watch<AttendanceProvider>()` at the top of `build`. The provider notifies on every load (once when the loading bar appears, once when data arrives), so every refresh rebuilt the whole screen: `Scaffold`, `AppBar`, the leave button and the Check in button, none of which show attendance data.
+
+**Fix** (`lib/screens/today_screen.dart` only). `TodayScreen.build` no longer listens to anything. The listening moved into three small private widgets (`_LeaveButton`, `_RecordList`, `_CheckInButton`), and the rest is `const`. The list was already a `ListView.builder`, so only rows that fit on screen are built.
+
+**How to measure.** The same steps before and after the fix (to get "before", restore the old `today_screen.dart` with `git stash` or `git checkout <old commit> -- lib/screens/today_screen.dart`):
+
+1. Rebuild counts, repeatable. `flutter test test/perf/rebuild_count_test.dart`. It loads 30 check-ins, does 10 refreshes and prints a table. It uses the same hook as DevTools' "Track widget rebuilds". Before the fix the last three `expect` lines fail (the table is printed first); after the fix they pass.
+2. Rebuild counts in DevTools. `dart run tool/mock_server.dart`, then `flutter run --profile` on a device. Open DevTools, Flutter Inspector, turn on **Track widget rebuilds**. Pull to refresh 10 times on the attendance screen and read the rebuild counts for `TodayScreen`, `Scaffold` and `ListTile`.
+3. Time to first paint. `flutter run --profile --trace-startup`, then read `timeToFirstFrameRasterizedMicros` in `build/start_up_info.json`. The attendance screen is the home screen, so this is the time until it is first painted. Repeat 5 times and take the median.
+
+**Results** (fill in from your own run; same device, same mock data):
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| `TodayScreen` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ |
+| `Scaffold` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ (the test expects 0) |
+| `ListTile` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ |
+| `Scaffold` rebuilds, 10 refreshes (DevTools) | _fill in_ | _fill in_ |
+| Time to first frame, median of 5 (DevTools / `--trace-startup`) | _fill in_ ms | _fill in_ ms |
+
+The list rows still rebuild on every notification because they are the part that shows the data. The next step would be to rebuild them only when a record actually changes.
+
 ## Screenshots
 
 | Loading | Error | Empty |
