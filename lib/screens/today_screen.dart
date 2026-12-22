@@ -14,51 +14,76 @@ class TodayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final records = context.watch<AttendanceProvider>().records;
-    final pendingLeave =
-        context.select<LeaveProvider, int>((p) => p.pendingCount);
-
+    // Nothing in this method listens to a provider, so it runs once. Only the
+    // small widgets below listen, so only they rebuild when data changes.
     return Scaffold(
       appBar: AppBar(
         title: const Text("Today's attendance"),
-        actions: [
-          IconButton(
-            tooltip: 'Leave requests',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const LeaveScreen()),
-            ),
-            icon: Badge.count(
-              count: pendingLeave,
-              isLabelVisible: pendingLeave > 0,
-              child: const Icon(Icons.event_note),
-            ),
-          ),
-        ],
+        actions: const [_LeaveButton()],
       ),
-      body: AttendanceStateView(
-        child: records.isEmpty
-            ? const EmptyMessage(message: 'No check-ins yet today.')
-            : ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: records.length,
-                itemBuilder: (context, index) {
-                  final record = records[index];
-                  return ListTile(
-                    leading: Icon(
-                        record.pending ? Icons.schedule : Icons.check_circle),
-                    title: Text(record.staffName),
-                    trailing: CheckInTime(record: record),
-                  );
-                },
-              ),
+      body: const AttendanceStateView(child: _RecordList()),
+      floatingActionButton: const _CheckInButton(),
+    );
+  }
+}
+
+class _LeaveButton extends StatelessWidget {
+  const _LeaveButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final pendingLeave =
+        context.select<LeaveProvider, int>((p) => p.pendingCount);
+    return IconButton(
+      tooltip: 'Leave requests',
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const LeaveScreen()),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const StaffScreen()),
-        ),
-        icon: const Icon(Icons.login),
-        label: const Text('Check in'),
+      icon: Badge.count(
+        count: pendingLeave,
+        isLabelVisible: pendingLeave > 0,
+        child: const Icon(Icons.event_note),
       ),
+    );
+  }
+}
+
+class _RecordList extends StatelessWidget {
+  const _RecordList();
+
+  @override
+  Widget build(BuildContext context) {
+    final records = context.watch<AttendanceProvider>().records;
+    if (records.isEmpty) {
+      return const EmptyMessage(message: 'No check-ins yet today.');
+    }
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: records.length,
+      itemBuilder: (context, index) {
+        final record = records[index];
+        return ListTile(
+          leading:
+              Icon(record.pending ? Icons.schedule : Icons.check_circle),
+          title: Text(record.staffName),
+          trailing: CheckInTime(record: record),
+        );
+      },
+    );
+  }
+}
+
+class _CheckInButton extends StatelessWidget {
+  const _CheckInButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingActionButton.extended(
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const StaffScreen()),
+      ),
+      icon: const Icon(Icons.login),
+      label: const Text('Check in'),
     );
   }
 }
