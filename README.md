@@ -100,17 +100,19 @@ flutter test
 2. Rebuild counts in DevTools. `dart run tool/mock_server.dart`, then `flutter run --profile` on a device. Open DevTools, Flutter Inspector, turn on **Track widget rebuilds**. Pull to refresh 10 times on the attendance screen and read the rebuild counts for `TodayScreen`, `Scaffold` and `ListTile`.
 3. Time to first paint. `flutter run --profile --trace-startup`, then read `timeToFirstFrameRasterizedMicros` in `build/start_up_info.json`. The attendance screen is the home screen, so this is the time until it is first painted. Repeat 5 times and take the median.
 
-**Results** (fill in from your own run; same device, same mock data):
+**Results.** Test rows come from `flutter test test/perf/rebuild_count_test.dart` (30 check-ins, 10 refreshes, same mock data before and after). DevTools rows: same steps, same device.
 
 | Measurement | Before | After |
 | --- | --- | --- |
-| `TodayScreen` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ |
-| `Scaffold` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ (the test expects 0) |
-| `ListTile` rebuilds, 10 refreshes (test) | _fill in_ | _fill in_ |
+| `TodayScreen` rebuilds, 10 refreshes (test) | 20 | 0 |
+| `Scaffold` rebuilds, 10 refreshes (test) | 20 | 0 |
+| `AppBar` rebuilds, 10 refreshes (test) | 20 | 0 |
+| `FloatingActionButton` rebuilds, 10 refreshes (test) | 20 | 0 |
+| `ListTile` rebuilds, 10 refreshes (test) | 300 | 300 |
 | `Scaffold` rebuilds, 10 refreshes (DevTools) | _fill in_ | _fill in_ |
-| Time to first frame, median of 5 (DevTools / `--trace-startup`) | _fill in_ ms | _fill in_ ms |
+| Time to first frame, median of 5 (`--trace-startup`) | _fill in_ ms | _fill in_ ms |
 
-The list rows still rebuild on every notification because they are the part that shows the data. The next step would be to rebuild them only when a record actually changes.
+The frame around the list (`TodayScreen`, `Scaffold`, `AppBar`, `FloatingActionButton`) went from 80 rebuilds in 10 refreshes to 0, because they no longer listen to the provider. The list rows still rebuild on every notification because they are the part that shows the data. The next step would be to rebuild them only when a record actually changes.
 
 ## Screenshots
 
