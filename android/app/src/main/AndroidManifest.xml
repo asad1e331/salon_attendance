@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Release builds need this too, or the app cannot reach any server. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="salon_attendance"
         android:name="${applicationName}"

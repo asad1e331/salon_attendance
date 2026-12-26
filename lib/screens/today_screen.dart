@@ -4,22 +4,31 @@ import 'package:provider/provider.dart';
 import '../providers/attendance_provider.dart';
 import '../providers/leave_provider.dart';
 import '../widgets/attendance_state_view.dart';
+import '../demo/demo_backend.dart';
 import '../widgets/check_in_time.dart';
+import '../widgets/demo_offline_button.dart';
 import '../widgets/empty_message.dart';
 import 'leave_screen.dart';
 import 'staff_screen.dart';
 
 class TodayScreen extends StatelessWidget {
-  const TodayScreen({super.key});
+  const TodayScreen({super.key, this.demo});
+
+  /// Set only in demo mode.
+  final DemoBackend? demo;
 
   @override
   Widget build(BuildContext context) {
     // Nothing in this method listens to a provider, so it runs once. Only the
     // small widgets below listen, so only they rebuild when data changes.
+    final demo = this.demo;
     return Scaffold(
       appBar: AppBar(
         title: const Text("Today's attendance"),
-        actions: const [_LeaveButton()],
+        actions: [
+          if (demo != null) DemoOfflineButton(demo: demo),
+          const _LeaveButton(),
+        ],
       ),
       body: const AttendanceStateView(child: _RecordList()),
       floatingActionButton: const _CheckInButton(),

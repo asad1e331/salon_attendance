@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../logging.dart';
 import '../models/attendance_record.dart';
 import '../models/staff.dart';
 import '../storage/local_store.dart';
@@ -123,7 +124,8 @@ class AttendanceProvider extends ChangeNotifier {
         checkedInAt: DateTime.now(),
         pending: true,
       ));
-    } catch (_) {
+    } catch (e, s) {
+      logError('save check-in on this phone', e, s);
       _errors[staffId] = 'Could not save on this phone. Try again.';
       _notify();
       return;
@@ -193,8 +195,11 @@ class AttendanceProvider extends ChangeNotifier {
   String _newId() => '${DateTime.now().microsecondsSinceEpoch}-'
       '${Random().nextInt(1000000000)}';
 
-  String _messageFor(Object error) =>
-      error is ApiException ? error.message : 'Something went wrong.';
+  String _messageFor(Object error) {
+    if (error is ApiException) return error.message;
+    logError('unexpected error', error);
+    return 'Something went wrong.';
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();

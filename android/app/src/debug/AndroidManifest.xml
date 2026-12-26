@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Development only: lets the app talk to the plain-http mock server.
+         Release builds do not have this, so they require https. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

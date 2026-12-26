@@ -1,11 +1,11 @@
 {
-    "name": "salon_attendance",
-    "short_name": "salon_attendance",
+    "name": "Salon Attendance",
+    "short_name": "Salon",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Salon staff attendance, offline check-in and leave approvals.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../logging.dart';
 import '../models/leave_request.dart';
 
 class LeaveProvider extends ChangeNotifier {
@@ -78,8 +79,11 @@ class LeaveProvider extends ChangeNotifier {
       return byStatus != 0 ? byStatus : a.startDate.compareTo(b.startDate);
     });
 
-  String _messageFor(Object error) =>
-      error is ApiException ? error.message : 'Something went wrong.';
+  String _messageFor(Object error) {
+    if (error is ApiException) return error.message;
+    logError('unexpected error', error);
+    return 'Something went wrong.';
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();

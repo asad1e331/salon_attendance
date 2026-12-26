@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../logging.dart';
 import '../models/attendance_record.dart';
 import '../models/leave_request.dart';
 import '../models/staff.dart';
@@ -20,15 +21,18 @@ class ApiClient {
   final http.Client _client;
 
   Future<List<Staff>> fetchStaff() async {
-    final body = await _send(() => _client.get(_uri('/staff')));
-    return _parse(() => (jsonDecode(body) as List)
+    const label = 'GET /staff';
+    final body = await _send(label, () => _client.get(_uri('/staff')));
+    return _parse(label, () => (jsonDecode(body) as List)
         .map((e) => Staff.fromJson(e as Map<String, dynamic>))
         .toList());
   }
 
   Future<List<AttendanceRecord>> fetchTodayAttendance() async {
-    final body = await _send(() => _client.get(_uri('/attendance/today')));
-    return _parse(() => (jsonDecode(body) as List)
+    const label = 'GET /attendance/today';
+    final body =
+        await _send(label, () => _client.get(_uri('/attendance/today')));
+    return _parse(label, () => (jsonDecode(body) as List)
         .map((e) => AttendanceRecord.fromJson(e as Map<String, dynamic>))
         .toList());
   }
@@ -36,18 +40,20 @@ class ApiClient {
   /// Safe to repeat: the server recognises the record's id and will not
   /// create it twice.
   Future<AttendanceRecord> checkIn(AttendanceRecord record) async {
-    final body = await _send(() => _client.post(
+    const label = 'POST /attendance';
+    final body = await _send(label, () => _client.post(
           _uri('/attendance'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(record.toJson()),
         ));
-    return _parse(() =>
+    return _parse(label, () =>
         AttendanceRecord.fromJson(jsonDecode(body) as Map<String, dynamic>));
   }
 
   Future<List<LeaveRequest>> fetchLeaveRequests() async {
-    final body = await _send(() => _client.get(_uri('/leave')));
-    return _parse(() => (jsonDecode(body) as List)
+    const label = 'GET /leave';
+    final body = await _send(label, () => _client.get(_uri('/leave')));
+    return _parse(label, () => (jsonDecode(body) as List)
         .map((e) => LeaveRequest.fromJson(e as Map<String, dynamic>))
         .toList());
   }
@@ -55,12 +61,14 @@ class ApiClient {
   /// Safe to repeat with the same decision. Throws [ConflictException] if the
   /// request was already decided the other way.
   Future<LeaveRequest> decideLeave(String id, LeaveStatus status) async {
-    final body = await _send(() => _client.patch(
-          _uri('/leave/$id'),
+    const label = 'PATCH /leave/:id';
+    // The id comes from the server; encode it so it cannot change the path.
+    final body = await _send(label, () => _client.patch(
+          _uri('/leave/${Uri.encodeComponent(id)}'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'status': status.name}),
         ));
-    return _parse(() =>
+    return _parse(label, () =>
         LeaveRequest.fromJson(jsonDecode(body) as Map<String, dynamic>));
   }
 
@@ -68,28 +76,39 @@ class ApiClient {
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  Future<String> _send(Future<http.Response> Function() request) async {
+  Future<String> _send(
+    String label,
+    Future<http.Response> Function() request,
+  ) async {
     final http.Response response;
     try {
       response = await request().timeout(timeout);
     } on TimeoutException {
+      logWarning('$label timed out after ${timeout.inSeconds}s');
       throw const RequestTimeoutException();
-    } on http.ClientException {
+    } on http.ClientException catch (e) {
+      logWarning('$label could not connect: ${e.message}');
       throw const NetworkException();
     }
-    if (response.statusCode == 409) throw const ConflictException();
+    if (response.statusCode == 409) {
+      logWarning('$label returned 409');
+      throw const ConflictException();
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      logWarning('$label returned ${response.statusCode}');
       throw ServerException(response.statusCode);
     }
     return response.body;
   }
 
-  T _parse<T>(T Function() parse) {
+  T _parse<T>(String label, T Function() parse) {
     try {
       return parse();
-    } on FormatException {
+    } on FormatException catch (e) {
+      logError('$label parse', e);
       throw const BadResponseException();
-    } on TypeError {
+    } on TypeError catch (e) {
+      logError('$label parse', e);
       throw const BadResponseException();
     }
   }

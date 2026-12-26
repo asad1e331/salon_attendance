@@ -1,20 +1,88 @@
 # Salon Attendance
 
-Flutter app for salon staff check-in: today's attendance, staff list, a check-in button, and leave requests that a manager can approve or reject.
+Flutter app for salon staff. It opens on today's attendance, has a staff list with a check-in button that **works without a connection**, and a leave list where a manager can approve or reject requests.
 
-## Run
+## Demo
+
+- **Live web demo:** https://asad1e331.github.io/salon_attendance/ (runs on an in-app fake server, no backend needed; the Wi-Fi icon in the top bar simulates losing the connection).
+- **Screen recording (2-3 min):** _add the link here after recording, see [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)_.
+- **Android APK:** from the **Actions** tab, run **Release APK** and download `salon-attendance-apk`. Or build it yourself (see Build).
+
+## Quick start
+
+You need Flutter **3.47.9** (stable, Dart 3.13) or newer, and for Android a JDK 17 or newer. Install Flutter in a folder **without spaces** in its path.
 
 ```bash
-flutter create . --project-name salon_attendance   # first time only: adds platform folders
+git clone https://github.com/asad1e331/salon_attendance.git
+cd salon_attendance
 flutter pub get
-dart run tool/mock_server.dart                     # terminal 1
-flutter run                                        # terminal 2
+flutter test
 ```
 
-On a real phone (same Wi-Fi as the computer):
-`flutter run --dart-define=API_URL=http://YOUR_PC_IP:8080`
+Pick one way to run the app:
 
-Tests: `flutter test`
+| Mode | Commands | When to use |
+| --- | --- | --- |
+| **Demo** (no server) | `flutter run --dart-define=DEMO=true` (add `-d chrome` for web) | Quick look, screen recording |
+| **Mock API** | Terminal 1: `dart run tool/mock_server.dart`<br>Terminal 2: `flutter run` | Developing, testing offline sync with a real server that can be stopped |
+| **Real API** | `flutter run --dart-define=API_URL=https://your.server` | Production. The server must implement the endpoints below |
+
+Mock API and a device:
+
+- **Android emulator or Chrome or desktop:** nothing to set. The app uses `10.0.2.2:8080` on Android and `localhost:8080` elsewhere.
+- **Phone with a USB cable (best):** `adb reverse tcp:8080 tcp:8080`, then `flutter run --dart-define=API_URL=http://localhost:8080`.
+- **Phone on the same Wi-Fi:** start the server with `--lan`, then `flutter run --dart-define=API_URL=http://YOUR_PC_IP:8080`. `--lan` opens the server to your whole network with no login, so use it only on a network you trust.
+
+### Settings
+
+| Setting | How | Meaning |
+| --- | --- | --- |
+| `API_URL` | `--dart-define=API_URL=...` | Server address. Must be `http://` or `https://`, no user:password. Release builds need `https://` |
+| `DEMO` | `--dart-define=DEMO=true` | Use the in-app fake server instead of a network |
+
+## Mock API
+
+`dart run tool/mock_server.dart [flags]`. Data is kept in temp files, so it survives a restart.
+
+| Flag | Effect |
+| --- | --- |
+| `--reset` | Clear check-ins and restore the 4 sample leave requests |
+| `--slow` | Wait 5 seconds before every reply (to see the loading state) |
+| `--drop-reply` | Save each check-in but answer the first try with an error (tests duplicates) |
+| `--lan` | Accept connections from other devices, not just this computer |
+
+### Endpoints
+
+All bodies are JSON. Times are UTC ISO 8601. Dates are `YYYY-MM-DD`.
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /staff` | | `200` `[{"id","name","role"}]` | |
+| `GET /attendance/today` | | `200` `[{"id","staffId","staffName","checkedInAt"}]` | |
+| `POST /attendance` | `{"id","staffId","checkedInAt"}` (`id`: 1-64 letters, digits or `-`) | `200` the record. Sending the same `id` again, or the same person on the same day, returns the existing record and creates nothing | `400` invalid, `404` unknown staff |
+| `GET /leave` | | `200` `[{"id","staffId","staffName","startDate","endDate","reason","status"}]`, `status` is `pending`, `approved` or `rejected` | |
+| `PATCH /leave/{id}` | `{"status":"approved"}` or `{"status":"rejected"}` | `200` the request. Repeating the same decision is fine | `400` invalid, `404` unknown, `409` already decided the other way |
+
+## Build
+
+```bash
+# Android APK (build/app/outputs/flutter-apk/app-release.apk)
+flutter build apk --release --dart-define=DEMO=true                      # standalone demo
+flutter build apk --release --dart-define=API_URL=https://your.server    # real server
+
+# Web (build/web)
+flutter build web --release --base-href "/salon_attendance/" --dart-define=DEMO=true
+```
+
+**Signing.** The release APK is signed with the debug key (the Flutter default). It installs for testing but cannot go to the Play Store. For a store release, create a keystore, keep it and `android/key.properties` **out of git** (both are already ignored), change `applicationId` in `android/app/build.gradle.kts`, and add a release `signingConfig` there. See https://docs.flutter.dev/deployment/android.
+
+**Automatic builds** (`.github/workflows`):
+
+| Workflow | When | Does |
+| --- | --- | --- |
+| `ci.yml` | every push and pull request | `flutter analyze` and `flutter test` |
+| `deploy-web.yml` | push to `main` | builds the web demo and publishes it to GitHub Pages. One-time setup: repo **Settings > Pages > Source: GitHub Actions** |
+| `release-apk.yml` | **Run workflow** button, or a `v*` tag | builds the APK and uploads it (tags also attach it to a GitHub Release) |
 
 ## Structure
 
@@ -22,11 +90,13 @@ Tests: `flutter test`
 | --- | --- |
 | `lib/api` | `ApiClient` (http) and typed errors |
 | `lib/models` | `Staff`, `AttendanceRecord`, `LeaveRequest` |
-| `lib/providers` | `AttendanceProvider` (fetching, syncing) and `LeaveProvider` (leave list and decisions) |
+| `lib/providers` | `AttendanceProvider` (fetching, syncing) and `LeaveProvider` (leave list and decisions). All state and fetching live here; widgets only read |
 | `lib/storage` | Local store (Hive) for pending check-ins and cache |
-| `lib/screens`, `lib/widgets` | UI that reads from the provider |
+| `lib/demo` | In-app fake server used by demo mode |
+| `lib/screens`, `lib/widgets` | UI |
+| `lib/config.dart`, `lib/logging.dart` | `API_URL` check, logging |
 | `tool` | Mock API server |
-| `docs/adr` | Architecture decisions |
+| `docs` | [ADR 1: Provider vs Riverpod](docs/adr/0001-provider-vs-riverpod.md), [quality and security review](docs/REVIEW.md), [demo script](docs/DEMO_SCRIPT.md) |
 
 ## How offline check-in works
 
@@ -37,17 +107,6 @@ Tests: `flutter test`
 5. When the server confirms, the badge disappears.
 
 Every retry sends the same id, and the server also keeps only one record per person per day, so a retry cannot create a duplicate. Staff and attendance are cached, so the lists open without a connection (after one successful load).
-
-## Offline test
-
-1. Run `dart run tool/mock_server.dart --reset`, then open the app.
-2. Stop the server (Ctrl+C) and check someone in. Expected: the record shows **Pending**.
-3. Close and reopen the app. Expected: it is still there.
-4. Start `dart run tool/mock_server.dart`. Expected: within about 5 seconds the badge clears, and the server prints `Saved check-in` once.
-5. Open http://localhost:8080/attendance/today. Expected: one record.
-6. Duplicate test: restart with `--drop-reply` and check in another person. Expected: `Saved check-in`, then `Already have check-in`, and still one record.
-
-**Result:** _not run yet (write what happened and the date)._
 
 ## Leave requests
 
@@ -63,21 +122,11 @@ The calendar icon on the home screen opens the leave list. A badge shows how man
 
 Unlike check-ins, leave decisions are **not** queued offline: a manager decision that only exists on one phone could disagree with what others see, so it needs a connection.
 
-## Leave test
-
-1. Run `dart run tool/mock_server.dart --reset` (this restores 3 waiting and 1 approved sample request, and clears check-ins), then open the app.
-2. Tap the calendar icon. Expected: 3 waiting requests first, badge shows 3.
-3. Approve one. Expected: message, status changes to Approved, badge shows 2, and the server prints `leave approved`.
-4. Reject another. Expected: the same, with Rejected.
-5. Open http://localhost:8080/leave. Expected: statuses match the app.
-6. Stop the server and tap Approve on the last one. Expected: "Not saved. Cannot reach the server...", and it stays waiting.
-
-**Result:** _not run yet (write what happened and the date)._
-
-## Automated tests
+## Tests
 
 ```bash
-flutter test
+flutter test        # all tests
+flutter analyze     # static checks
 ```
 
 | File | What it checks |
@@ -85,8 +134,24 @@ flutter test
 | `test/helpers/fake_api_client.dart` | `FakeApiClient`: a scripted stand-in for `ApiClient` (no network). Like the real server it keeps one record per id and per person. |
 | `test/attendance_provider_test.dart` | **Provider:** load success, load failure with a readable message, a failed refresh keeps old data. **Sync queue:** offline check-in stays pending and a second tap is ignored; a successful sync sends once (even with two overlapping syncs); a failed sync where the reply was lost retries with the same id and the server still has one record; a server error keeps it pending and recovers; several check-ins are sent in order; the network coming back triggers a send. |
 | `test/state_widgets_test.dart` | **Widgets:** loading spinner, error card with a **Retry** button, Retry asks the server again and shows the list, and with saved data the error is a banner with Retry. |
-| `test/perf/rebuild_count_test.dart` | Counts widget rebuilds (see below). |
+| `test/api_client_test.dart` | **ApiClient:** server errors, 409, unreadable replies, no connection, timeout, and the leave id being encoded in the URL. |
+| `test/config_test.dart` | `API_URL` accepts plain http(s) addresses and rejects the rest. |
+| `test/demo_backend_test.dart` | The demo server behaves like the real one: no duplicate check-ins, nothing stored while offline, bad input refused, leave conflicts. |
+| `test/perf/rebuild_count_test.dart` | Counts widget rebuilds (see Performance below). |
 | `test/widget_test.dart`, `test/leave_test.dart` | Earlier tests, using `http`'s `MockClient`. |
+
+### Manual test script
+
+Run these against the mock API (`dart run tool/mock_server.dart --reset`). The demo recording covers the same steps.
+
+1. **Offline check-in.** Stop the server (Ctrl+C) and check someone in. Expected: the record shows **Pending**.
+2. Close and reopen the app. Expected: it is still there.
+3. Start the server again. Expected: within about 5 seconds the badge clears and the server prints `Saved check-in` once. http://localhost:8080/attendance/today shows one record.
+4. **Duplicates.** Restart the server with `--drop-reply` and check in another person. Expected: `Saved check-in`, then `Already have check-in`, and still one record.
+5. **Leave.** Open the calendar icon. Expected: 3 waiting requests, badge 3. Approve one and reject another. Expected: a message each time, badge 1, and http://localhost:8080/leave shows the same statuses.
+6. Stop the server and tap Approve on the last one. Expected: "Not saved. Cannot reach the server...", and it stays waiting.
+
+**Last run:** _write the date, device and what happened (also anything that failed)._
 
 ## Performance: rebuilds on the attendance screen
 
@@ -109,17 +174,33 @@ flutter test
 | `AppBar` rebuilds, 10 refreshes (test) | 20 | 0 |
 | `FloatingActionButton` rebuilds, 10 refreshes (test) | 20 | 0 |
 | `ListTile` rebuilds, 10 refreshes (test) | 300 | 300 |
-| `Scaffold` rebuilds, 10 refreshes (DevTools) | _fill in_ | _fill in_ |
-| Time to first frame, median of 5 (`--trace-startup`) | _fill in_ ms | _fill in_ ms |
+| `Scaffold` rebuilds, 10 refreshes (DevTools) | not measured | not measured |
+| Time to first frame, median of 5 (`--trace-startup`) | not measured | not measured |
 
 The frame around the list (`TodayScreen`, `Scaffold`, `AppBar`, `FloatingActionButton`) went from 80 rebuilds in 10 refreshes to 0, because they no longer listen to the provider. The list rows still rebuild on every notification because they are the part that shows the data. The next step would be to rebuild them only when a record actually changes.
 
 ## Screenshots
 
-| Loading | Error | Empty |
-| --- | --- | --- |
-| ![Loading](screenshots/loading.png) | ![Error](screenshots/error.png) | ![Empty](screenshots/empty.png) |
+| Loading | Error | Empty | Pending badge |
+| --- | --- | --- | --- |
+| ![Loading](screenshots/loading.png) | ![Error](screenshots/error.png) | ![Empty](screenshots/empty.png) | ![Pending](screenshots/pending.png) |
 
-## Not included
+## Known limits
 
-Login, check-out, and syncing while the app is closed. There is no login, so the app cannot tell a manager from other staff: anyone using this build can approve or reject leave. Leave does not affect check-ins.
+- **No login.** The app cannot tell a manager from other staff, so anyone using it can approve or reject leave. This is the first thing to add before real use.
+- **Leave decisions need a connection.** Only check-ins are queued offline.
+- **No sync while the app is closed.** Waiting check-ins are sent the next time the app opens.
+- **No check-out**, and leave does not affect check-ins.
+- **One mock server.** It keeps data in temp files, has open CORS and no login. It is a development tool, not a backend.
+- **Release APK is signed with the debug key** and still uses the placeholder `com.example.salon_attendance` id (see Build).
+- **Local data is not encrypted** (staff names and check-in times only).
+- **Logs** go to `dart:developer` (visible while developing). There is no crash reporting in release builds.
+- The demo's data is in memory and resets when the page is reloaded. Check-ins made offline stay on the device, as in the real app.
+
+See [docs/REVIEW.md](docs/REVIEW.md) for the full review with findings.
+
+## Troubleshooting
+
+- **`'D:\Flutter' is not recognized`** or a native assets build failing: the Flutter folder has a space in its path. Move it to a path without spaces, for example `C:\src\flutter`.
+- **`JAVA_HOME is set to an invalid directory`**: Flutter's own Java setting points to a JDK that no longer exists. Run `flutter doctor -v`, then `flutter config --jdk-dir=""` or set it to a valid JDK folder.
+- **App on Android shows "Cannot reach the server"**: on an emulator the server must run on the same computer; on a phone follow "Mock API and a device" above.

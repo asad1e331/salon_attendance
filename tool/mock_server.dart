@@ -3,6 +3,8 @@
 //                 dart run tool/mock_server.dart --reset       (clear data)
 //                 dart run tool/mock_server.dart --drop-reply  (saves the first
 //                   attempt of each check-in but answers with an error)
+//                 dart run tool/mock_server.dart --lan    (let other devices
+//                   on your network connect; default is this computer only)
 //                 Leave requests: GET /leave, PATCH /leave/<id> {"status": ...}
 // Check-ins and leave requests are kept in temp files, so they survive a
 // restart. --reset also restores the 4 sample leave requests.
@@ -22,6 +24,19 @@ final leave = <Map<String, String>>[];
 final leaveFile = File('${Directory.systemTemp.path}/salon_mock_leave.json');
 final dropped = <String>{};
 var dropReply = false;
+
+/// Ids made by the app are digits and dashes; this is deliberately stricter.
+final idPattern = RegExp(r'^[A-Za-z0-9-]{1,64}$');
+const maxBodyBytes = 10 * 1024;
+
+Future<Map<String, dynamic>> readJson(HttpRequest request) async {
+  if (request.contentLength > maxBodyBytes) {
+    throw const FormatException('body too large');
+  }
+  final text = await utf8.decoder.bind(request).join();
+  if (text.length > maxBodyBytes) throw const FormatException('body too large');
+  return Map<String, dynamic>.from(jsonDecode(text) as Map);
+}
 
 String day(int daysFromNow) {
   final d = DateTime.now().add(Duration(days: daysFromNow));
@@ -96,8 +111,14 @@ Future<void> main(List<String> args) async {
     leave.addAll(seedLeave());
     leaveFile.writeAsStringSync(jsonEncode(leave));
   }
-  final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
-  stdout.writeln('Mock API on http://localhost:8080');
+  final lan = args.contains('--lan');
+  final server = await HttpServer.bind(
+    lan ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
+    8080,
+  );
+  stdout.writeln(lan
+      ? 'Mock API on port 8080, open to your network (no login!)'
+      : 'Mock API on http://localhost:8080 (this computer only)');
   await for (final request in server) {
     handle(request, delay);
   }
@@ -122,9 +143,15 @@ Future<void> handle(HttpRequest request, Duration delay) async {
     } else if (route == 'GET /attendance/today') {
       body = attendance.where((r) => isToday(r['checkedInAt']!)).toList();
     } else if (route == 'POST /attendance') {
-      final input = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      final input = await readJson(request);
       final id = input['id'] as String;
       final checkedInAt = input['checkedInAt'] as String;
+      final when = DateTime.parse(checkedInAt);
+      if (!idPattern.hasMatch(id) ||
+          when.isAfter(DateTime.now().add(const Duration(minutes: 5)))) {
+        response.statusCode = HttpStatus.badRequest;
+        return;
+      }
       final person = staff.where((s) => s['id'] == input['staffId']);
       if (person.isEmpty) {
         response.statusCode = HttpStatus.notFound;
@@ -165,7 +192,7 @@ Future<void> handle(HttpRequest request, Duration delay) async {
         request.uri.pathSegments.length == 2 &&
         request.uri.pathSegments.first == 'leave') {
       final id = request.uri.pathSegments[1];
-      final input = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      final input = await readJson(request);
       final status = input['status'];
       final matches = leave.where((r) => r['id'] == id);
       if (matches.isEmpty) {
